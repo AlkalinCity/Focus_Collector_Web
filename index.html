@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Focusing Collector — Pomodoro & Local Music Player</title>
+  <title>Focusing Collector — Pomodoro & Local Music</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -13,11 +13,14 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
+        <div class="brand-badge" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2">
             <circle cx="12" cy="12" r="9"></circle>
             <polyline points="12 7 12 12 15.5 14"></polyline>
@@ -25,231 +28,224 @@
         </div>
         <div>
           <h1>Focusing Collector</h1>
-          <p class="subtitle">Pomodoro Timer &amp; Local Music Studio</p>
+          <p class="tagline">Pomodoro Studio &amp; Local Music Player</p>
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <div class="session-badge" title="Total sesi fokus hari ini">
-          <span class="dot"></span>
-          <span>Sesi Hari Ini: <strong id="sessionCount">0</strong></span>
+      <div class="header-right">
+        <div class="stat-pill" title="Jumlah sesi fokus selesai hari ini">
+          <span class="pulse-dot"></span>
+          <span>Sesi: <strong id="sessionCount">0</strong></span>
         </div>
-        <button id="zenModeBtn" class="btn btn-ghost" title="Mode Zen (Tekan Z)">
-          Mode Zen
-        </button>
+        <button id="zenBtn" class="btn-outline" title="Mode Zen (Z)">Mode Zen</button>
       </div>
     </header>
 
-    <!-- Main Workspace -->
-    <main class="workspace">
-      <!-- Left Column: Timer + Tasks -->
-      <section class="panel timer-panel">
-        <div class="mode-tabs" role="tablist" aria-label="Mode Timer">
-          <button class="mode-tab active" data-mode="focus" role="tab" aria-selected="true">Fokus</button>
-          <button class="mode-tab" data-mode="short" role="tab" aria-selected="false">Istirahat Singkat</button>
-          <button class="mode-tab" data-mode="long" role="tab" aria-selected="false">Istirahat Panjang</button>
+    <!-- Main Content -->
+    <main class="grid">
+      <!-- Left: Pomodoro Timer + Tasks -->
+      <section class="card timer-card">
+        <div class="tabs" role="tablist" aria-label="Mode Pomodoro">
+          <button class="tab active" data-mode="focus" role="tab" aria-selected="true">Fokus</button>
+          <button class="tab" data-mode="short" role="tab" aria-selected="false">Short Break</button>
+          <button class="tab" data-mode="long" role="tab" aria-selected="false">Long Break</button>
         </div>
 
-        <div class="timer-visual">
-          <svg class="progress-ring" viewBox="0 0 260 260" aria-hidden="true">
-            <circle class="progress-ring__bg" cx="130" cy="130" r="114"></circle>
-            <circle id="progressCircle" class="progress-ring__bar" cx="130" cy="130" r="114"></circle>
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 260 260" aria-hidden="true">
+            <circle class="ring-track" cx="130" cy="130" r="112"></circle>
+            <circle id="ringProgress" class="ring-fill" cx="130" cy="130" r="112"></circle>
           </svg>
-          <div class="timer-readout">
-            <span id="timerLabel" class="timer-label">SIAP FOKUS</span>
-            <div id="timeDisplay" class="time-display">25:00</div>
-            <span id="nowFocusHint" class="timer-hint">Tekan Spasi untuk mulai</span>
+          <div class="ring-center">
+            <span id="statusBadge" class="status-badge">SIAP FOKUS</span>
+            <div id="clockDisplay" class="clock">25:00</div>
+            <span id="hintText" class="hint">Spasi: mulai/jeda • R: reset</span>
           </div>
         </div>
 
-        <div class="timer-controls">
-          <button id="resetBtn" class="btn btn-icon" title="Reset Timer (R)" aria-label="Reset Timer">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+        <div class="controls">
+          <button id="resetBtn" class="circle-btn" title="Reset (R)" aria-label="Reset Timer">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
               <path d="M3 3v5h5"></path>
             </svg>
           </button>
-          <button id="startPauseBtn" class="btn btn-primary btn-lg">Mulai</button>
-          <button id="skipBtn" class="btn btn-icon" title="Lewati Sesi" aria-label="Lewati Sesi">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <button id="toggleTimerBtn" class="btn-main">Mulai Fokus</button>
+          <button id="skipBtn" class="circle-btn" title="Lewati Sesi" aria-label="Lewati Sesi">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
               <polygon points="5 4 15 12 5 20 5 4"></polygon>
-              <line x1="19" y1="5" x2="19" y2="19"></line>
+              <rect x="17" y="5" width="2.2" height="14" rx="1"></rect>
             </svg>
           </button>
         </div>
 
-        <div class="duration-settings">
+        <div class="presets">
           <label>
-            Fokus (mnt)
-            <input id="focusMinutes" type="number" min="1" max="120" value="25" />
+            <span>Fokus</span>
+            <input id="focusMin" type="number" min="1" max="120" value="25" />
           </label>
           <label>
-            Singkat (mnt)
-            <input id="shortMinutes" type="number" min="1" max="60" value="5" />
+            <span>Short</span>
+            <input id="shortMin" type="number" min="1" max="60" value="5" />
           </label>
           <label>
-            Panjang (mnt)
-            <input id="longMinutes" type="number" min="1" max="90" value="15" />
+            <span>Long</span>
+            <input id="longMin" type="number" min="1" max="90" value="15" />
           </label>
         </div>
 
-        <!-- Quick Task List -->
-        <div class="tasks-card">
-          <div class="card-header">
-            <h2>Target Fokus</h2>
-            <span id="taskCounter" class="muted">0 selesai</span>
+        <div class="tasks-box">
+          <div class="section-head">
+            <h2>Quick Task List</h2>
+            <span id="taskStats" class="muted">0/0 selesai</span>
           </div>
           <form id="taskForm" class="task-form">
-            <input
-              id="taskInput"
-              type="text"
-              placeholder="Tulis satu target yang ingin diselesaikan..."
-              autocomplete="off"
-            />
-            <button type="submit" class="btn btn-secondary">Tambah</button>
+            <input id="taskInput" type="text" placeholder="Apa target fokus Anda saat ini?" autocomplete="off" />
+            <button type="submit" class="btn-soft">Tambah</button>
           </form>
           <ul id="taskList" class="task-list"></ul>
         </div>
       </section>
 
-      <!-- Right Column: Local Music Library + Ambient -->
-      <section class="panel library-panel">
-        <div class="card-header">
+      <!-- Right: Music Library + Ambient Mixer -->
+      <section class="card music-card">
+        <div class="section-head wrap">
           <div>
-            <h2>Koleksi Lagu Lokal</h2>
-            <p class="muted small">Pilih folder atau tarik file audio (.mp3, .wav, .ogg, .m4a)</p>
+            <h2>Library Musik Lokal</h2>
+            <p class="muted small">Tambahkan lagu atau pilih folder langsung dari perangkat Anda</p>
           </div>
-          <div class="upload-actions">
-            <label class="btn btn-secondary" for="fileInput">+ Pilih File</label>
-            <input id="fileInput" type="file" accept="audio/*" multiple hidden />
+          <div class="action-row">
+            <label class="btn-soft" for="filePicker">+ Tambah Lagu</label>
+            <input id="filePicker" type="file" accept="audio/*" multiple hidden />
 
-            <label class="btn btn-primary" for="folderInput">Pilih Folder</label>
-            <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
+            <label class="btn-accent" for="folderPicker">Pilih Folder</label>
+            <input id="folderPicker" type="file" webkitdirectory directory multiple hidden />
           </div>
         </div>
 
-        <div id="dropZone" class="drop-zone">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M9 18V5l12-2v13"></path>
-            <circle cx="6" cy="18" r="3"></circle>
-            <circle cx="18" cy="16" r="3"></circle>
-          </svg>
+        <div id="dropZone" class="dropzone">
+          <div class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
           <div>
-            <strong>Tarik &amp; lepas lagu atau folder ke sini</strong>
-            <span class="muted small">Semua file diputar lokal di browser tanpa diunggah ke server.</span>
+            <strong>Tarik &amp; lepas file audio atau folder ke area ini</strong>
+            <span class="muted small">Mendukung .mp3, .wav, .ogg, .m4a — 100% offline &amp; aman di browser</span>
           </div>
         </div>
 
-        <div class="search-row">
-          <input id="searchTrack" type="search" placeholder="Cari judul lagu..." />
-          <span id="trackCount" class="muted small">0 lagu</span>
+        <div class="toolbar">
+          <input id="searchInput" type="search" placeholder="Cari judul lagu atau nama folder..." />
+          <span id="songCounter" class="muted small">0 lagu</span>
         </div>
 
         <div id="playlist" class="playlist" role="list">
-          <div class="empty-state">
-            Belum ada lagu. Klik <strong>Pilih Folder</strong> untuk memuat koleksi musik Anda.
+          <div class="empty">
+            <p>Belum ada lagu di playlist.</p>
+            <span class="muted small">Klik <strong>Pilih Folder</strong> untuk menampilkan daftar lagu Anda seperti Spotify.</span>
           </div>
         </div>
 
-        <!-- Ambient Sound Mixer -->
-        <div class="ambient-card">
-          <div class="card-header">
+        <div class="ambient-box">
+          <div class="section-head">
             <h3>Ambient Sound Mixer</h3>
-            <span class="muted small">Suara latar sintetis (Web Audio API)</span>
+            <span class="muted small">Web Audio API</span>
           </div>
           <div class="ambient-grid">
-            <div class="ambient-item">
-              <div class="ambient-top">
-                <label for="rainVol">Hujan Halus</label>
-                <span id="rainVal">0%</span>
+            <div class="amb-item">
+              <div class="amb-head">
+                <label for="rainSlider">Rain (Hujan)</label>
+                <span id="rainLabel">0%</span>
               </div>
-              <input id="rainVol" type="range" min="0" max="100" value="0" />
+              <input id="rainSlider" type="range" min="0" max="100" value="0" />
             </div>
-            <div class="ambient-item">
-              <div class="ambient-top">
-                <label for="brownVol">Brown Noise</label>
-                <span id="brownVal">0%</span>
+            <div class="amb-item">
+              <div class="amb-head">
+                <label for="brownSlider">Brown Noise</label>
+                <span id="brownLabel">0%</span>
               </div>
-              <input id="brownVol" type="range" min="0" max="100" value="0" />
+              <input id="brownSlider" type="range" min="0" max="100" value="0" />
             </div>
           </div>
         </div>
       </section>
     </main>
-
-    <!-- Bottom Spotify-style Player Bar -->
-    <footer class="player-bar">
-      <div class="now-playing">
-        <div class="cover-art" id="coverArt" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M9 18V5l12-2v13"></path>
-            <circle cx="6" cy="18" r="3"></circle>
-            <circle cx="18" cy="16" r="3"></circle>
-          </svg>
-        </div>
-        <div class="track-meta">
-          <div id="currentTitle" class="track-title">Belum ada lagu diputar</div>
-          <div id="currentArtist" class="track-artist">Koleksi Lokal</div>
-        </div>
-      </div>
-
-      <div class="player-center">
-        <div class="player-buttons">
-          <button id="shuffleBtn" class="btn btn-icon-sm" title="Acak Lagu" aria-label="Acak Lagu">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="16 3 21 3 21 8"></polyline>
-              <line x1="4" y1="20" x2="21" y2="3"></line>
-              <polyline points="21 16 21 21 16 21"></polyline>
-              <line x1="15" y1="15" x2="21" y2="21"></line>
-              <line x1="4" y1="4" x2="9" y2="9"></line>
-            </svg>
-          </button>
-          <button id="prevBtn" class="btn btn-icon-sm" title="Sebelumnya" aria-label="Sebelumnya">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-              <polygon points="19 20 9 12 19 4 19 20"></polygon>
-              <rect x="5" y="4" width="2" height="16"></rect>
-            </svg>
-          </button>
-          <button id="playPauseAudioBtn" class="btn btn-play" title="Putar / Jeda" aria-label="Putar atau Jeda">
-            <svg id="playIcon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-              <polygon points="6 4 20 12 6 20 6 4"></polygon>
-            </svg>
-          </button>
-          <button id="nextBtn" class="btn btn-icon-sm" title="Berikutnya" aria-label="Berikutnya">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-              <polygon points="5 4 15 12 5 20 5 4"></polygon>
-              <rect x="17" y="4" width="2" height="16"></rect>
-            </svg>
-          </button>
-          <button id="repeatBtn" class="btn btn-icon-sm" title="Ulangi Lagu" aria-label="Ulangi Lagu">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="17 1 21 5 17 9"></polyline>
-              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-              <polyline points="7 23 3 19 7 15"></polyline>
-              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-            </svg>
-          </button>
-        </div>
-
-        <div class="seek-row">
-          <span id="currentTime" class="time-stamp">0:00</span>
-          <input id="seekBar" type="range" min="0" max="100" value="0" />
-          <span id="durationTime" class="time-stamp">0:00</span>
-        </div>
-      </div>
-
-      <div class="player-volume">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-        </svg>
-        <input id="volumeBar" type="range" min="0" max="100" value="80" />
-      </div>
-    </footer>
   </div>
 
-  <audio id="audioPlayer" preload="metadata"></audio>
+  <!-- Sticky Bottom Spotify-Style Player -->
+  <footer class="player">
+    <div class="player-left">
+      <div class="album-thumb" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 18V5l12-2v13"></path>
+          <circle cx="6" cy="18" r="3"></circle>
+          <circle cx="18" cy="16" r="3"></circle>
+        </svg>
+      </div>
+      <div class="song-info">
+        <div id="nowTitle" class="song-title">Belum ada lagu diputar</div>
+        <div id="nowSub" class="song-sub">Pilih lagu dari folder lokal</div>
+      </div>
+    </div>
+
+    <div class="player-mid">
+      <div class="player-ctrls">
+        <button id="shuffleBtn" class="icon-btn" title="Shuffle" aria-label="Shuffle">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+            <line x1="4" y1="4" x2="9" y2="9"></line>
+          </svg>
+        </button>
+        <button id="prevBtn" class="icon-btn" title="Sebelumnya" aria-label="Sebelumnya">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <polygon points="19 20 9 12 19 4 19 20"></polygon>
+            <rect x="5" y="4" width="2" height="16"></rect>
+          </svg>
+        </button>
+        <button id="playBtn" class="play-btn" title="Play / Pause" aria-label="Play atau Pause">
+          <svg id="playSvg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+          </svg>
+        </button>
+        <button id="nextBtn" class="icon-btn" title="Berikutnya" aria-label="Berikutnya">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <polygon points="5 4 15 12 5 20 5 4"></polygon>
+            <rect x="17" y="4" width="2" height="16"></rect>
+          </svg>
+        </button>
+        <button id="repeatBtn" class="icon-btn" title="Repeat" aria-label="Repeat">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="17 1 21 5 17 9"></polyline>
+            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+            <polyline points="7 23 3 19 7 15"></polyline>
+            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="progress-row">
+        <span id="curTime" class="time-num">0:00</span>
+        <input id="seekSlider" type="range" min="0" max="100" value="0" />
+        <span id="totTime" class="time-num">0:00</span>
+      </div>
+    </div>
+
+    <div class="player-right">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <input id="volSlider" type="range" min="0" max="100" value="80" />
+    </div>
+  </footer>
+
+  <audio id="audioEl" preload="metadata"></audio>
   <script src="script.js"></script>
 </body>
 </html>
