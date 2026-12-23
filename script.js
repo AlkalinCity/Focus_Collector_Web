@@ -1,187 +1,158 @@
-/* =========================================================
-   Focusing Collector — Core Application Logic
-   ========================================================= */
+/* Focusing Collector — Pomodoro Timer, Local Music & Ambient Mixer */
 
-// --- State ---
+const RING_LEN = 2 * Math.PI * 112;
+
 const state = {
-  mode: "focus", // focus | short | long
-  isRunning: false,
-  timerId: null,
-  remainingSeconds: 25 * 60,
-  totalSeconds: 25 * 60,
-  sessionsToday: Number(localStorage.getItem("fc_sessions") || 0),
+  mode: "focus",
+  running: false,
+  intervalId: null,
+  remaining: 25 * 60,
+  total: 25 * 60,
+  sessions: Number(localStorage.getItem("fc_sessions") || 0),
   tasks: JSON.parse(localStorage.getItem("fc_tasks") || "[]"),
   tracks: [],
-  filteredTracks: [],
+  filtered: [],
   currentIndex: -1,
   shuffle: false,
   repeat: false,
 };
 
-const RING_CIRCUMFERENCE = 2 * Math.PI * 114;
+const $ = (id) => document.getElementById(id);
 
-// --- DOM References ---
-const el = {
-  sessionCount: document.getElementById("sessionCount"),
-  zenModeBtn: document.getElementById("zenModeBtn"),
-  modeTabs: document.querySelectorAll(".mode-tab"),
-  progressCircle: document.getElementById("progressCircle"),
-  timerLabel: document.getElementById("timerLabel"),
-  timeDisplay: document.getElementById("timeDisplay"),
-  nowFocusHint: document.getElementById("nowFocusHint"),
-  startPauseBtn: document.getElementById("startPauseBtn"),
-  resetBtn: document.getElementById("resetBtn"),
-  skipBtn: document.getElementById("skipBtn"),
-  focusMinutes: document.getElementById("focusMinutes"),
-  shortMinutes: document.getElementById("shortMinutes"),
-  longMinutes: document.getElementById("longMinutes"),
-  taskForm: document.getElementById("taskForm"),
-  taskInput: document.getElementById("taskInput"),
-  taskList: document.getElementById("taskList"),
-  taskCounter: document.getElementById("taskCounter"),
-  fileInput: document.getElementById("fileInput"),
-  folderInput: document.getElementById("folderInput"),
-  dropZone: document.getElementById("dropZone"),
-  searchTrack: document.getElementById("searchTrack"),
-  trackCount: document.getElementById("trackCount"),
-  playlist: document.getElementById("playlist"),
-  audioPlayer: document.getElementById("audioPlayer"),
-  currentTitle: document.getElementById("currentTitle"),
-  currentArtist: document.getElementById("currentArtist"),
-  playPauseAudioBtn: document.getElementById("playPauseAudioBtn"),
-  playIcon: document.getElementById("playIcon"),
-  prevBtn: document.getElementById("prevBtn"),
-  nextBtn: document.getElementById("nextBtn"),
-  shuffleBtn: document.getElementById("shuffleBtn"),
-  repeatBtn: document.getElementById("repeatBtn"),
-  seekBar: document.getElementById("seekBar"),
-  currentTime: document.getElementById("currentTime"),
-  durationTime: document.getElementById("durationTime"),
-  volumeBar: document.getElementById("volumeBar"),
-  rainVol: document.getElementById("rainVol"),
-  rainVal: document.getElementById("rainVal"),
-  brownVol: document.getElementById("brownVol"),
-  brownVal: document.getElementById("brownVal"),
+const ui = {
+  sessionCount: $("sessionCount"),
+  zenBtn: $("zenBtn"),
+  tabs: document.querySelectorAll(".tab"),
+  ringProgress: $("ringProgress"),
+  statusBadge: $("statusBadge"),
+  clockDisplay: $("clockDisplay"),
+  hintText: $("hintText"),
+  toggleTimerBtn: $("toggleTimerBtn"),
+  resetBtn: $("resetBtn"),
+  skipBtn: $("skipBtn"),
+  focusMin: $("focusMin"),
+  shortMin: $("shortMin"),
+  longMin: $("longMin"),
+  taskForm: $("taskForm"),
+  taskInput: $("taskInput"),
+  taskList: $("taskList"),
+  taskStats: $("taskStats"),
+  filePicker: $("filePicker"),
+  folderPicker: $("folderPicker"),
+  dropZone: $("dropZone"),
+  searchInput: $("searchInput"),
+  songCounter: $("songCounter"),
+  playlist: $("playlist"),
+  audioEl: $("audioEl"),
+  nowTitle: $("nowTitle"),
+  nowSub: $("nowSub"),
+  playBtn: $("playBtn"),
+  playSvg: $("playSvg"),
+  prevBtn: $("prevBtn"),
+  nextBtn: $("nextBtn"),
+  shuffleBtn: $("shuffleBtn"),
+  repeatBtn: $("repeatBtn"),
+  seekSlider: $("seekSlider"),
+  curTime: $("curTime"),
+  totTime: $("totTime"),
+  volSlider: $("volSlider"),
+  rainSlider: $("rainSlider"),
+  rainLabel: $("rainLabel"),
+  brownSlider: $("brownSlider"),
+  brownLabel: $("brownLabel"),
 };
 
-// --- Initialize Progress Ring ---
-el.progressCircle.style.strokeDasharray = `${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`;
-el.progressCircle.style.strokeDashoffset = 0;
+ui.ringProgress.style.strokeDasharray = `${RING_LEN} ${RING_LEN}`;
+ui.ringProgress.style.strokeDashoffset = 0;
 
-function formatTime(sec) {
+function fmtClock(sec) {
   const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function formatAudioTime(sec) {
+function fmtAudio(sec) {
   if (!Number.isFinite(sec)) return "0:00";
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-// --- Pomodoro Timer ---
-function getDurationForMode(mode) {
-  if (mode === "short") return Math.max(1, Number(el.shortMinutes.value) || 5) * 60;
-  if (mode === "long") return Math.max(1, Number(el.longMinutes.value) || 15) * 60;
-  return Math.max(1, Number(el.focusMinutes.value) || 25) * 60;
+// --- Timer ---
+function modeDuration(mode) {
+  if (mode === "short") return Math.max(1, Number(ui.shortMin.value) || 5) * 60;
+  if (mode === "long") return Math.max(1, Number(ui.longMin.value) || 15) * 60;
+  return Math.max(1, Number(ui.focusMin.value) || 25) * 60;
 }
 
-function updateTimerUI() {
-  el.timeDisplay.textContent = formatTime(state.remainingSeconds);
-  const progress = state.totalSeconds > 0 ? 1 - state.remainingSeconds / state.totalSeconds : 0;
-  el.progressCircle.style.strokeDashoffset = RING_CIRCUMFERENCE * progress;
+function renderTimer() {
+  ui.clockDisplay.textContent = fmtClock(state.remaining);
+  const pct = state.total > 0 ? 1 - state.remaining / state.total : 0;
+  ui.ringProgress.style.strokeDashoffset = RING_LEN * pct;
 
-  const modeNames = {
-    focus: state.isRunning ? "SEDANG FOKUS" : "SIAP FOKUS",
-    short: "ISTIRAHAT SINGKAT",
-    long: "ISTIRAHAT PANJANG",
+  const labels = {
+    focus: state.running ? "SEDANG FOKUS" : "SIAP FOKUS",
+    short: "SHORT BREAK",
+    long: "LONG BREAK",
   };
-  el.timerLabel.textContent = modeNames[state.mode];
-  document.title = `${formatTime(state.remainingSeconds)} • Focusing Collector`;
+  ui.statusBadge.textContent = labels[state.mode];
+  document.title = `${fmtClock(state.remaining)} • Focusing Collector`;
 }
 
 function setMode(mode) {
   pauseTimer();
   state.mode = mode;
-  state.totalSeconds = getDurationForMode(mode);
-  state.remainingSeconds = state.totalSeconds;
-
-  el.modeTabs.forEach((tab) => {
-    const active = tab.dataset.mode === mode;
-    tab.classList.toggle("active", active);
-    tab.setAttribute("aria-selected", String(active));
+  state.total = modeDuration(mode);
+  state.remaining = state.total;
+  ui.tabs.forEach((t) => {
+    const active = t.dataset.mode === mode;
+    t.classList.toggle("active", active);
+    t.setAttribute("aria-selected", String(active));
   });
-
-  updateTimerUI();
+  renderTimer();
 }
 
 function startTimer() {
-  if (state.isRunning) return;
-  state.isRunning = true;
-  el.startPauseBtn.textContent = "Jeda";
-  el.nowFocusHint.textContent = "Jaga fokus, kurangi distraksi";
-
-  state.timerId = setInterval(() => {
-    if (state.remainingSeconds > 0) {
-      state.remainingSeconds--;
-      updateTimerUI();
+  if (state.running) return;
+  state.running = true;
+  ui.toggleTimerBtn.textContent = "Jeda";
+  ui.hintText.textContent = "Fokus pada satu tugas dulu";
+  state.intervalId = setInterval(() => {
+    if (state.remaining > 0) {
+      state.remaining--;
+      renderTimer();
     } else {
-      completeSession();
+      finishSession();
     }
   }, 1000);
-
-  updateTimerUI();
+  renderTimer();
 }
 
 function pauseTimer() {
-  state.isRunning = false;
-  clearInterval(state.timerId);
-  state.timerId = null;
-  el.startPauseBtn.textContent = "Mulai";
-  el.nowFocusHint.textContent = "Tekan Spasi untuk lanjut";
-  updateTimerUI();
+  state.running = false;
+  clearInterval(state.intervalId);
+  state.intervalId = null;
+  ui.toggleTimerBtn.textContent = "Mulai Fokus";
+  ui.hintText.textContent = "Spasi: mulai/jeda • R: reset";
+  renderTimer();
 }
 
 function resetTimer() {
   pauseTimer();
-  state.totalSeconds = getDurationForMode(state.mode);
-  state.remainingSeconds = state.totalSeconds;
-  el.nowFocusHint.textContent = "Tekan Spasi untuk mulai";
-  updateTimerUI();
+  state.total = modeDuration(state.mode);
+  state.remaining = state.total;
+  renderTimer();
 }
 
-function completeSession() {
+function finishSession() {
   pauseTimer();
-  playChime();
-
+  chime();
   if (state.mode === "focus") {
-    state.sessionsToday++;
-    localStorage.setItem("fc_sessions", String(state.sessionsToday));
-    el.sessionCount.textContent = String(state.sessionsToday);
-    setMode(state.sessionsToday % 4 === 0 ? "long" : "short");
+    state.sessions++;
+    localStorage.setItem("fc_sessions", String(state.sessions));
+    ui.sessionCount.textContent = String(state.sessions);
+    setMode(state.sessions % 4 === 0 ? "long" : "short");
   } else {
     setMode("focus");
-  }
-}
-
-function playChime() {
-  try {
-    const ctx = getAudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(659.25, ctx.currentTime + 0.25);
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.1);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 1.1);
-  } catch {
-    // Ignore if audio context is blocked
   }
 }
 
@@ -191,19 +162,16 @@ function saveTasks() {
 }
 
 function renderTasks() {
-  el.taskList.innerHTML = "";
-  const doneCount = state.tasks.filter((t) => t.done).length;
-  el.taskCounter.textContent = `${doneCount} / ${state.tasks.length} selesai`;
+  ui.taskList.innerHTML = "";
+  const done = state.tasks.filter((t) => t.done).length;
+  ui.taskStats.textContent = `${done}/${state.tasks.length} selesai`;
 
   state.tasks.forEach((task, idx) => {
     const li = document.createElement("li");
     li.className = `task-item ${task.done ? "done" : ""}`;
     li.innerHTML = `
-      <label>
-        <input type="checkbox" ${task.done ? "checked" : ""} />
-        <span></span>
-      </label>
-      <button class="task-del" aria-label="Hapus tugas">&times;</button>
+      <label><input type="checkbox" ${task.done ? "checked" : ""} /><span></span></label>
+      <button class="task-del" aria-label="Hapus">&times;</button>
     `;
     li.querySelector("span").textContent = task.text;
     li.querySelector("input").addEventListener("change", (e) => {
@@ -216,53 +184,44 @@ function renderTasks() {
       saveTasks();
       renderTasks();
     });
-    el.taskList.appendChild(li);
+    ui.taskList.appendChild(li);
   });
 }
 
 // --- Local Music Library ---
-function isAudioFile(file) {
-  return (
-    file.type.startsWith("audio/") ||
-    /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(file.name)
-  );
+function isAudio(file) {
+  return file.type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(file.name);
 }
 
-function cleanTrackTitle(filename) {
-  return filename.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
-}
+function addFiles(list) {
+  const files = Array.from(list).filter(isAudio);
+  if (!files.length) return;
 
-function addFiles(fileList) {
-  const incoming = Array.from(fileList).filter(isAudioFile);
-  if (!incoming.length) return;
-
-  incoming.forEach((file) => {
-    const ext = (file.name.split(".").pop() || "AUDIO").toUpperCase();
-    const relPath = file.webkitRelativePath || "";
-    const folder = relPath.includes("/") ? relPath.split("/").slice(0, -1).join("/") : "Folder Lokal";
+  files.forEach((f) => {
+    const rel = f.webkitRelativePath || "";
+    const folder = rel.includes("/") ? rel.split("/").slice(0, -1).join("/") : "Folder Lokal";
     state.tracks.push({
-      id: `${file.name}-${file.size}-${file.lastModified}`,
-      title: cleanTrackTitle(file.name),
+      id: `${f.name}-${f.size}-${f.lastModified}`,
+      title: f.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim(),
       folder,
-      ext,
-      url: URL.createObjectURL(file),
+      ext: (f.name.split(".").pop() || "AUDIO").toUpperCase(),
+      url: URL.createObjectURL(f),
     });
   });
 
-  // Remove duplicates by id
-  const unique = new Map();
-  state.tracks.forEach((t) => unique.set(t.id, t));
-  state.tracks = Array.from(unique.values());
+  const dedup = new Map();
+  state.tracks.forEach((t) => dedup.set(t.id, t));
+  state.tracks = Array.from(dedup.values());
 
-  applySearch();
-  if (state.currentIndex === -1 && state.tracks.length > 0) {
+  filterTracks();
+  if (state.currentIndex === -1 && state.tracks.length) {
     loadTrack(0, false);
   }
 }
 
-function applySearch() {
-  const q = el.searchTrack.value.trim().toLowerCase();
-  state.filteredTracks = q
+function filterTracks() {
+  const q = ui.searchInput.value.trim().toLowerCase();
+  state.filtered = q
     ? state.tracks.filter(
         (t) => t.title.toLowerCase().includes(q) || t.folder.toLowerCase().includes(q)
       )
@@ -271,269 +230,233 @@ function applySearch() {
 }
 
 function renderPlaylist() {
-  el.trackCount.textContent = `${state.filteredTracks.length} lagu`;
-  el.playlist.innerHTML = "";
+  ui.songCounter.textContent = `${state.filtered.length} lagu`;
+  ui.playlist.innerHTML = "";
 
-  if (!state.filteredTracks.length) {
-    el.playlist.innerHTML = `
-      <div class="empty-state">
-        ${
-          state.tracks.length
-            ? "Tidak ada lagu yang cocok dengan pencarian."
-            : "Belum ada lagu. Klik <strong>Pilih Folder</strong> untuk memuat koleksi musik Anda."
-        }
+  if (!state.filtered.length) {
+    ui.playlist.innerHTML = `
+      <div class="empty">
+        <p>${state.tracks.length ? "Lagu tidak ditemukan." : "Belum ada lagu di playlist."}</p>
+        <span class="muted small">Klik <strong>Pilih Folder</strong> untuk menampilkan daftar lagu Anda seperti Spotify.</span>
       </div>
     `;
     return;
   }
 
-  state.filteredTracks.forEach((track, i) => {
-    const realIndex = state.tracks.findIndex((t) => t.id === track.id);
-    const isActive = realIndex === state.currentIndex;
-
+  state.filtered.forEach((t, i) => {
+    const idx = state.tracks.findIndex((x) => x.id === t.id);
+    const active = idx === state.currentIndex;
     const row = document.createElement("div");
-    row.className = `track-row ${isActive ? "active" : ""}`;
+    row.className = `track ${active ? "active" : ""}`;
     row.innerHTML = `
-      <div class="track-index">${isActive ? "▶" : i + 1}</div>
+      <div class="track-num">${active ? "▶" : i + 1}</div>
       <div style="min-width:0">
         <div class="track-name"></div>
-        <div class="track-folder"></div>
+        <div class="track-path"></div>
       </div>
-      <span class="track-ext"></span>
+      <span class="badge-ext"></span>
     `;
-    row.querySelector(".track-name").textContent = track.title;
-    row.querySelector(".track-folder").textContent = track.folder;
-    row.querySelector(".track-ext").textContent = track.ext;
-    row.addEventListener("click", () => loadTrack(realIndex, true));
-    el.playlist.appendChild(row);
+    row.querySelector(".track-name").textContent = t.title;
+    row.querySelector(".track-path").textContent = t.folder;
+    row.querySelector(".badge-ext").textContent = t.ext;
+    row.addEventListener("click", () => loadTrack(idx, true));
+    ui.playlist.appendChild(row);
   });
 }
 
-function loadTrack(index, autoPlay = true) {
-  if (index < 0 || index >= state.tracks.length) return;
-  state.currentIndex = index;
-  const track = state.tracks[index];
-  el.audioPlayer.src = track.url;
-  el.currentTitle.textContent = track.title;
-  el.currentArtist.textContent = track.folder;
+function loadTrack(idx, autoPlay = true) {
+  if (idx < 0 || idx >= state.tracks.length) return;
+  state.currentIndex = idx;
+  const t = state.tracks[idx];
+  ui.audioEl.src = t.url;
+  ui.nowTitle.textContent = t.title;
+  ui.nowSub.textContent = t.folder;
   renderPlaylist();
-  if (autoPlay) {
-    el.audioPlayer.play().catch(() => {});
-  }
+  if (autoPlay) ui.audioEl.play().catch(() => {});
 }
 
-function updatePlayIcon() {
-  const paused = el.audioPlayer.paused;
-  el.playIcon.innerHTML = paused
+function syncPlayIcon() {
+  ui.playSvg.innerHTML = ui.audioEl.paused
     ? `<polygon points="6 4 20 12 6 20 6 4"></polygon>`
     : `<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>`;
 }
 
-function playNext() {
+function nextTrack() {
   if (!state.tracks.length) return;
   if (state.shuffle && state.tracks.length > 1) {
-    let next = state.currentIndex;
-    while (next === state.currentIndex) {
-      next = Math.floor(Math.random() * state.tracks.length);
-    }
-    loadTrack(next, true);
-    return;
+    let n = state.currentIndex;
+    while (n === state.currentIndex) n = Math.floor(Math.random() * state.tracks.length);
+    return loadTrack(n, true);
   }
-  const next = (state.currentIndex + 1) % state.tracks.length;
-  loadTrack(next, true);
+  loadTrack((state.currentIndex + 1) % state.tracks.length, true);
 }
 
-function playPrev() {
+function prevTrack() {
   if (!state.tracks.length) return;
-  const prev = (state.currentIndex - 1 + state.tracks.length) % state.tracks.length;
-  loadTrack(prev, true);
+  loadTrack((state.currentIndex - 1 + state.tracks.length) % state.tracks.length, true);
 }
 
-// --- Ambient Sound Synthesizer (Web Audio API) ---
-let audioCtx = null;
-const ambientNodes = { rain: null, brown: null };
+// --- Web Audio API (Chime & Ambient Noise) ---
+let ctx = null;
+const ambNodes = { rain: null, brown: null };
 
-function getAudioContext() {
-  if (!audioCtx) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    audioCtx = new AudioCtx();
-  }
-  if (audioCtx.state === "suspended") {
-    audioCtx.resume();
-  }
-  return audioCtx;
+function getCtx() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
 }
 
-function createNoiseGain(type) {
-  const ctx = getAudioContext();
-  const bufferSize = ctx.sampleRate * 2;
-  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-  const output = buffer.getChannelData(0);
+function chime() {
+  try {
+    const c = getCtx();
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(523.25, c.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(659.25, c.currentTime + 0.25);
+    g.gain.setValueAtTime(0.18, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 1.0);
+    osc.connect(g).connect(c.destination);
+    osc.start();
+    osc.stop(c.currentTime + 1.0);
+  } catch {}
+}
 
-  let lastOut = 0.0;
-  for (let i = 0; i < bufferSize; i++) {
-    const white = Math.random() * 2 - 1;
+function createNoise(type) {
+  const c = getCtx();
+  const len = c.sampleRate * 2;
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const data = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
     if (type === "brown") {
-      output[i] = (lastOut + 0.02 * white) / 1.02;
-      lastOut = output[i];
-      output[i] *= 3.5;
+      data[i] = ((last + 0.02 * w) / 1.02) * 3.2;
+      last = data[i] / 3.2;
     } else {
-      output[i] = white * 0.45;
+      data[i] = w * 0.45;
     }
   }
-
-  const noise = ctx.createBufferSource();
-  noise.buffer = buffer;
-  noise.loop = true;
-
-  const filter = ctx.createBiquadFilter();
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const filter = c.createBiquadFilter();
   filter.type = type === "brown" ? "lowpass" : "bandpass";
-  filter.frequency.value = type === "brown" ? 280 : 1200;
-
-  const gain = ctx.createGain();
+  filter.frequency.value = type === "brown" ? 260 : 1200;
+  const gain = c.createGain();
   gain.gain.value = 0;
-
-  noise.connect(filter).connect(gain).connect(ctx.destination);
-  noise.start();
+  src.connect(filter).connect(gain).connect(c.destination);
+  src.start();
   return gain;
 }
 
-function setAmbientVolume(type, valuePercent) {
-  if (!ambientNodes[type] && valuePercent > 0) {
-    ambientNodes[type] = createNoiseGain(type);
-  }
-  if (ambientNodes[type]) {
-    const ctx = getAudioContext();
-    ambientNodes[type].gain.setTargetAtTime((valuePercent / 100) * 0.35, ctx.currentTime, 0.05);
+function setAmbient(type, pct) {
+  if (!ambNodes[type] && pct > 0) ambNodes[type] = createNoise(type);
+  if (ambNodes[type]) {
+    ambNodes[type].gain.setTargetAtTime((pct / 100) * 0.35, getCtx().currentTime, 0.05);
   }
 }
 
-// --- Event Listeners ---
-el.modeTabs.forEach((tab) => {
-  tab.addEventListener("click", () => setMode(tab.dataset.mode));
+// --- Events ---
+ui.tabs.forEach((t) => t.addEventListener("click", () => setMode(t.dataset.mode)));
+ui.toggleTimerBtn.addEventListener("click", () => (state.running ? pauseTimer() : startTimer()));
+ui.resetBtn.addEventListener("click", resetTimer);
+ui.skipBtn.addEventListener("click", finishSession);
+[ui.focusMin, ui.shortMin, ui.longMin].forEach((i) =>
+  i.addEventListener("change", () => !state.running && resetTimer())
+);
+
+ui.zenBtn.addEventListener("click", () => {
+  document.body.classList.toggle("zen");
+  ui.zenBtn.textContent = document.body.classList.contains("zen") ? "Keluar Zen" : "Mode Zen";
 });
 
-el.startPauseBtn.addEventListener("click", () => {
-  state.isRunning ? pauseTimer() : startTimer();
-});
-el.resetBtn.addEventListener("click", resetTimer);
-el.skipBtn.addEventListener("click", completeSession);
-
-[el.focusMinutes, el.shortMinutes, el.longMinutes].forEach((input) => {
-  input.addEventListener("change", () => {
-    if (!state.isRunning) resetTimer();
-  });
-});
-
-el.zenModeBtn.addEventListener("click", () => {
-  document.body.classList.toggle("zen-mode");
-  el.zenModeBtn.textContent = document.body.classList.contains("zen-mode")
-    ? "Keluar Zen"
-    : "Mode Zen";
-});
-
-el.taskForm.addEventListener("submit", (e) => {
+ui.taskForm.addEventListener("submit", (e) => {
   e.preventDefault();
-  const text = el.taskInput.value.trim();
+  const text = ui.taskInput.value.trim();
   if (!text) return;
   state.tasks.push({ text, done: false });
-  el.taskInput.value = "";
+  ui.taskInput.value = "";
   saveTasks();
   renderTasks();
 });
 
-el.fileInput.addEventListener("change", (e) => addFiles(e.target.files));
-el.folderInput.addEventListener("change", (e) => addFiles(e.target.files));
-el.searchTrack.addEventListener("input", applySearch);
+ui.filePicker.addEventListener("change", (e) => addFiles(e.target.files));
+ui.folderPicker.addEventListener("change", (e) => addFiles(e.target.files));
+ui.searchInput.addEventListener("input", filterTracks);
 
-// Drag & Drop
-["dragenter", "dragover"].forEach((evt) => {
-  el.dropZone.addEventListener(evt, (e) => {
+["dragenter", "dragover"].forEach((ev) =>
+  ui.dropZone.addEventListener(ev, (e) => {
     e.preventDefault();
-    el.dropZone.classList.add("drag-over");
-  });
-});
-["dragleave", "drop"].forEach((evt) => {
-  el.dropZone.addEventListener(evt, (e) => {
+    ui.dropZone.classList.add("over");
+  })
+);
+["dragleave", "drop"].forEach((ev) =>
+  ui.dropZone.addEventListener(ev, (e) => {
     e.preventDefault();
-    el.dropZone.classList.remove("drag-over");
-  });
-});
-el.dropZone.addEventListener("drop", (e) => {
-  addFiles(e.dataTransfer.files);
-});
+    ui.dropZone.classList.remove("over");
+  })
+);
+ui.dropZone.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
 
-// Audio Controls
-el.playPauseAudioBtn.addEventListener("click", () => {
-  if (!el.audioPlayer.src) {
-    if (state.tracks.length) loadTrack(0, true);
-    return;
-  }
-  el.audioPlayer.paused ? el.audioPlayer.play() : el.audioPlayer.pause();
+ui.playBtn.addEventListener("click", () => {
+  if (!ui.audioEl.src) return state.tracks.length && loadTrack(0, true);
+  ui.audioEl.paused ? ui.audioEl.play() : ui.audioEl.pause();
 });
-el.nextBtn.addEventListener("click", playNext);
-el.prevBtn.addEventListener("click", playPrev);
-el.shuffleBtn.addEventListener("click", () => {
+ui.nextBtn.addEventListener("click", nextTrack);
+ui.prevBtn.addEventListener("click", prevTrack);
+ui.shuffleBtn.addEventListener("click", () => {
   state.shuffle = !state.shuffle;
-  el.shuffleBtn.classList.toggle("active", state.shuffle);
+  ui.shuffleBtn.classList.toggle("active", state.shuffle);
 });
-el.repeatBtn.addEventListener("click", () => {
+ui.repeatBtn.addEventListener("click", () => {
   state.repeat = !state.repeat;
-  el.audioPlayer.loop = state.repeat;
-  el.repeatBtn.classList.toggle("active", state.repeat);
+  ui.audioEl.loop = state.repeat;
+  ui.repeatBtn.classList.toggle("active", state.repeat);
 });
 
-el.audioPlayer.addEventListener("play", updatePlayIcon);
-el.audioPlayer.addEventListener("pause", updatePlayIcon);
-el.audioPlayer.addEventListener("ended", () => {
-  if (!state.repeat) playNext();
-});
-el.audioPlayer.addEventListener("timeupdate", () => {
-  const { currentTime, duration } = el.audioPlayer;
-  el.currentTime.textContent = formatAudioTime(currentTime);
-  el.durationTime.textContent = formatAudioTime(duration);
-  if (duration > 0) {
-    el.seekBar.value = (currentTime / duration) * 100;
-  }
+ui.audioEl.addEventListener("play", syncPlayIcon);
+ui.audioEl.addEventListener("pause", syncPlayIcon);
+ui.audioEl.addEventListener("ended", () => !state.repeat && nextTrack());
+ui.audioEl.addEventListener("timeupdate", () => {
+  const { currentTime, duration } = ui.audioEl;
+  ui.curTime.textContent = fmtAudio(currentTime);
+  ui.totTime.textContent = fmtAudio(duration);
+  if (duration > 0) ui.seekSlider.value = (currentTime / duration) * 100;
 });
 
-el.seekBar.addEventListener("input", () => {
-  if (el.audioPlayer.duration) {
-    el.audioPlayer.currentTime = (el.seekBar.value / 100) * el.audioPlayer.duration;
-  }
+ui.seekSlider.addEventListener("input", () => {
+  if (ui.audioEl.duration) ui.audioEl.currentTime = (ui.seekSlider.value / 100) * ui.audioEl.duration;
+});
+ui.volSlider.addEventListener("input", () => {
+  ui.audioEl.volume = ui.volSlider.value / 100;
+});
+ui.audioEl.volume = ui.volSlider.value / 100;
+
+ui.rainSlider.addEventListener("input", () => {
+  const v = Number(ui.rainSlider.value);
+  ui.rainLabel.textContent = `${v}%`;
+  setAmbient("rain", v);
+});
+ui.brownSlider.addEventListener("input", () => {
+  const v = Number(ui.brownSlider.value);
+  ui.brownLabel.textContent = `${v}%`;
+  setAmbient("brown", v);
 });
 
-el.volumeBar.addEventListener("input", () => {
-  el.audioPlayer.volume = el.volumeBar.value / 100;
-});
-el.audioPlayer.volume = el.volumeBar.value / 100;
-
-// Ambient Listeners
-el.rainVol.addEventListener("input", () => {
-  const val = Number(el.rainVol.value);
-  el.rainVal.textContent = `${val}%`;
-  setAmbientVolume("rain", val);
-});
-el.brownVol.addEventListener("input", () => {
-  const val = Number(el.brownVol.value);
-  el.brownVal.textContent = `${val}%`;
-  setAmbientVolume("brown", val);
-});
-
-// Keyboard Shortcuts
 document.addEventListener("keydown", (e) => {
   if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
   if (e.code === "Space") {
     e.preventDefault();
-    state.isRunning ? pauseTimer() : startTimer();
+    state.running ? pauseTimer() : startTimer();
   } else if (e.key.toLowerCase() === "r") {
     resetTimer();
   } else if (e.key.toLowerCase() === "z") {
-    el.zenModeBtn.click();
+    ui.zenBtn.click();
   }
 });
 
-// --- Boot ---
-el.sessionCount.textContent = String(state.sessionsToday);
+// Boot
+ui.sessionCount.textContent = String(state.sessions);
 renderTasks();
-updateTimerUI();
+renderTimer();
